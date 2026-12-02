@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#faf9f6">
-  <meta name="description" content="Explore research directions and discover potential advisors with Scholar Compass.">
-  <title>Scholar Compass — Find your research direction</title>
+  <meta name="theme-color" content="#f5f7fb">
+  <meta name="description" content="Scholar Compass: an agent that helps students find research advisors. Try the conversation flow and see how each question is routed.">
+  <title>Scholar Compass · find a research advisor</title>
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://aimee-rh.github.io/scholar-compass/">
   <meta property="og:title" content="Scholar Compass — find research advisors with a graph-backed agent">
@@ -16,65 +16,88 @@
   <meta property="og:image:alt" content="Scholar Compass card: a question about trustworthy AI, a fictional advisor result and a follow-up question.">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:image" content="https://aimee-rh.github.io/scholar-compass/og-card.jpg">
-  <link rel="stylesheet" href="style.css?v=research-ui-1">
+  <link rel="stylesheet" href="style.css?v=trace-1">
+  <script src="demo-static.js?v=trace-1" defer></script>
+  <script src="app.js?v=trace-1" defer></script>
 </head>
-<body data-demo="true">
-  <div class="site-shell">
-    <header class="site-header">
-      <a class="brand" href="./" aria-label="Scholar Compass home"><span class="brand-mark" aria-hidden="true">✦</span><span>Scholar Compass</span></a>
-      <div class="header-actions">
-        <span class="preview-pill">Fictional data preview</span>
-        <a class="header-link insights-nav" href="insights/">Research insights <span aria-hidden="true">↗</span></a>
-        <a class="header-link" href="https://github.com/aimee-RH/scholar-compass" target="_blank" rel="noopener noreferrer">View source ↗</a>
-      </div>
-    </header>
-    <main>
-      <section class="hero" aria-labelledby="hero-title">
-        <div class="hero-copy"><p class="eyebrow">Research discovery / Sample dataset</p><h1 id="hero-title">Find a research advisor</h1><p class="hero-description">Explore research interests, compare advisor profiles and ask follow-up questions.</p><p class="preview-disclosure">Four fictional profiles. No live GraphRAG connection or real advisor recommendations.</p></div>
-      </section>
+<body>
+  <header class="topbar">
+    <a class="wordmark" href="./"><span class="mark" aria-hidden="true">✦</span>Scholar Compass</a>
+    <span class="env">preview · fictional profiles · runs in your browser</span>
+    <nav class="topnav" aria-label="Page sections">
+      <a href="#inside">How it works</a>
+      <a href="insights/">Real-data charts</a>
+      <a href="https://github.com/aimee-RH/scholar-compass" target="_blank" rel="noopener noreferrer">Source ↗</a>
+    </nav>
+  </header>
 
-      <section class="workspace" aria-label="Advisor discovery workspace">
-        <aside class="explore-panel">
-          <div class="panel-heading"><h2>Suggested queries</h2></div>
-          <p class="panel-description">Select a topic or compare two sample advisors.</p>
-          <div class="prompt-list">
-            
-            <button type="button" data-prompt="Who works on trustworthy AI?"><span aria-hidden="true">·</span> Trustworthy AI <span aria-hidden="true">↗</span></button>
-            <button type="button" data-prompt="I am interested in computer vision for healthcare"><span aria-hidden="true">·</span> Vision in healthcare <span aria-hidden="true">↗</span></button>
-            <button type="button" data-prompt="Who studies graph learning and scientific discovery?"><span aria-hidden="true">·</span> Graph learning <span aria-hidden="true">↗</span></button>
-            <button type="button" data-prompt="Compare Ava Morgan and Leo Park"><span>⇄</span> Compare two advisors <span aria-hidden="true">↗</span></button>
-            
-          </div>
-          <div class="how-it-works"><strong>About this dataset</strong><p>Four fictional advisors for exploring search and comparison.</p></div>
-          <p class="sample-note">This preview uses fictional examples. The research graph, publications, and live AI workflow are not connected.</p>
-          <a class="network-link" href="insights/">Explore four real-data visualizations <span aria-hidden="true">↗</span></a>
-        </aside>
-        <div class="conversation-panel">
-          <div class="conversation-header">
-            <div><h2>Advisor search</h2></div>
-            <button type="button" class="reset-button" id="newChatBtn">↺ <span>New search</span></button>
-          </div>
-          <form class="input-container" id="chatForm">
-            <label class="sr-only" for="messageInput">Research question</label>
-            <input id="messageInput" type="text" maxlength="500" placeholder="Search research interests or advisor names" autocomplete="off" required>
-            <button type="submit" id="sendButton" aria-label="Send question">Search <span aria-hidden="true">→</span></button>
-          </form>
-          <p class="input-hint">Sample profiles are fictional. Results are illustrative, not advisor recommendations.</p>
-          <div class="chat-container" id="chatContainer" role="log" aria-live="polite" aria-label="Conversation">
-            <div class="welcome-message"><h3>No search results yet</h3><p>Enter a research interest or select a suggested query to explore the sample profiles.</p></div>
-          </div>
+  <main>
+    <p class="intro">
+      An agent that helps students find research advisors and ask good follow-up questions.
+      In the full app, one Claude call routes each question, then LangGraph runs a Neo4j query or a BGE-M3 vector search over
+      45,009 papers and 115,627 authors from OpenAlex. This page swaps the graph for five made-up profiles so you can try the conversation.
+      <span class="muted">The right-hand panel shows what the router decided on each turn.</span>
+    </p>
 
+    <div class="app">
+      <section class="chat" aria-label="Conversation">
+        <div class="pane-head">
+          <span>Conversation</span>
+          <button class="link-btn" id="reset" type="button">New conversation</button>
         </div>
+        <div class="thread" id="thread" role="log" aria-live="polite"></div>
+        <div class="chips" id="chips" aria-label="Suggested questions"></div>
+        <form class="composer" id="composer">
+          <label class="sr-only" for="input">Ask about research topics or advisors</label>
+          <input id="input" type="text" maxlength="500" autocomplete="off" placeholder="Ask about a research topic or an advisor">
+          <button type="submit" id="send">Ask</button>
+        </form>
       </section>
-      <a class="insights-banner" href="insights/">
-        
-        <span class="insights-banner-copy"><strong>Research data &amp; visualizations</strong><small>Four interactive views: collaborations, publication venues, publication mix, and yearly trends.</small></span>
-        <span class="insights-banner-cta">Open research insights <span aria-hidden="true">→</span></span>
-      </a>
-    </main>
-    <footer>Sample advisor discovery · Research data gallery <span>Scholar Compass</span></footer>
-  </div>
-  <script src="demo-static.js" defer></script>
-  <script src="app.js" defer></script>
+
+      <aside class="trace" aria-label="Router trace">
+        <div class="pane-head"><span>Router trace</span><span class="count" id="turns">0 turns</span></div>
+        <div class="trace-list" id="trace-list"></div>
+      </aside>
+    </div>
+    <p class="fineprint">Profiles, names and answers on this page are invented. The trace uses the real router’s field names; nothing is timed or sent anywhere.</p>
+
+    <section class="section" id="inside">
+      <h2>How it works</h2>
+      <div class="cols">
+        <div>
+          <ol class="flow">
+            <li><b>Route once.</b> One Claude call with a structured schema returns the task type (<code>FACTUAL_QUERY</code>, <code>SEMANTIC_SEARCH</code>, <code>ANALYSIS</code> or <code>CLARIFICATION_NEEDED</code>), rewrites references like “the first one”, and pulls out authors, topics and time ranges.</li>
+            <li><b>Handle.</b> LangGraph sends the state to exactly one handler: template Cypher on Neo4j, BGE-M3 vector search, advisor analysis, or a clarifying question.</li>
+            <li><b>Disambiguate.</b> When a name matches several authors, the agent lists candidates instead of answering with the wrong person’s papers. Picking one is resolved from session state, with no extra LLM call.</li>
+            <li><b>Remember.</b> The session keeps candidates and earlier answers, so follow-ups work across turns.</li>
+          </ol>
+        </div>
+        <div>
+          <table class="decisions">
+            <thead><tr><th>Problem</th><th>What I changed</th><th class="num">Result</th></tr></thead>
+            <tbody>
+              <tr><td>Three LLM calls before any work started</td><td>Merged intent, reference resolution and entity extraction into one structured call</td><td class="num">3 → 1 call</td></tr>
+              <tr><td>Slow “pick #2” follow-ups</td><td>Resolve numbered picks from session state</td><td class="num">5.4 ms avg</td></tr>
+              <tr><td>Weak semantic matches</td><td>Add BGE-M3’s query instruction before encoding</td><td class="num">top-1 0.33 → 0.82</td></tr>
+              <tr><td>Same-name scholars</td><td>Show candidates before answering</td><td class="num">asks first</td></tr>
+            </tbody>
+          </table>
+          <p class="muted small">From the project’s benchmark notes; the similarity numbers are for one documented computer-vision query. <a href="https://github.com/aimee-RH/scholar-compass#engineering-decisions" target="_blank" rel="noopener noreferrer">Details ↗</a></p>
+          <h3>Stack</h3>
+          <p class="muted">Python · Flask · LangGraph · Claude · Neo4j · BGE-M3 · LangSmith. Graph from OpenAlex: 45,009 papers, 115,627 authors, 288,046 authorship links.</p>
+        </div>
+      </div>
+    </section>
+
+    <a class="insights" href="insights/">
+      <span><b>Real-data charts</b><small>Collaboration network, publication venues, publication mix and yearly trends from the project’s historical data.</small></span>
+      <span class="go">Open →</span>
+    </a>
+  </main>
+
+  <footer class="foot">
+    <span>Scholar Compass</span>
+    <span><a href="https://aimee-rh.github.io/">Aimee Gao</a> · <a href="https://github.com/aimee-RH/scholar-compass" target="_blank" rel="noopener noreferrer">GitHub ↗</a></span>
+  </footer>
 </body>
 </html>
