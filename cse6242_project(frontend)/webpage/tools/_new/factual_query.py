@@ -264,14 +264,14 @@ def _fallback_to_text2cypher(
         query_shape: 查询形态 hint
     """
     from tools.text2cypher import generate_cypher_with_entities
-    from tools.neo4j_connector import neo4j_connector
+    from tools.cypher_guard import run_generated_cypher
 
     try:
         # 调用新的 text2cypher 入口（返回 cypher, params 元组）
         cypher, params = generate_cypher_with_entities(query, entities)
 
-        # 执行生成的 Cypher（带参数）
-        results = neo4j_connector.execute_query(cypher, params)
+        # LLM 生成的 Cypher 不可信：先静态校验，再在只读事务中执行（带超时和行数上限）
+        results = run_generated_cypher(cypher, params)
 
         # 格式化结果
         return _format_generic_results(results)
