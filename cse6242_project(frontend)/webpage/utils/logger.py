@@ -66,7 +66,8 @@ class AgentLogger:
         console_handler.setFormatter(console_formatter)
         self.logger.addHandler(console_handler)
 
-        # 文件Handler
+        # 文件Handler（logs/ 被 gitignore，新 clone 里不存在）
+        os.makedirs(os.path.dirname(log_file) or ".", exist_ok=True)
         file_handler = logging.FileHandler(log_file, encoding='utf-8')
         file_handler.setLevel(logging.DEBUG)
         file_handler.setFormatter(formatter)

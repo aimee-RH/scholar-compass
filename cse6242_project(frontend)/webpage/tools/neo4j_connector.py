@@ -1,5 +1,5 @@
-from neo4j import GraphDatabase
-from typing import List, Dict, Any
+from neo4j import GraphDatabase, READ_ACCESS, unit_of_work
+from typing import List, Dict, Any, Optional
 import os
 
 class Neo4jConnector:
@@ -28,6 +28,36 @@ class Neo4jConnector:
         with driver.session(database=os.getenv("NEO4J_DATABASE", "neo4j")) as session:
             result = session.run(query, params or {})
             return [record.data() for record in result]
+
+    def execute_read(
+        self,
+        query: str,
+        params: Dict[str, Any] = None,
+        timeout: float = 10.0,
+        max_rows: Optional[int] = None,
+    ) -> List[Dict]:
+        """Run a query in a READ transaction with a timeout and a row cap.
+
+        Neo4j rejects any write attempted in a read transaction, so this is the
+        execution path for untrusted (LLM-generated) Cypher. Stops reading after
+        ``max_rows`` records.
+        """
+        driver = self.connect()
+
+        @unit_of_work(timeout=timeout)
+        def _work(tx):
+            rows = []
+            for record in tx.run(query, params or {}):
+                rows.append(record.data())
+                if max_rows is not None and len(rows) >= max_rows:
+                    break
+            return rows
+
+        with driver.session(
+            database=os.getenv("NEO4J_DATABASE", "neo4j"),
+            default_access_mode=READ_ACCESS,
+        ) as session:
+            return session.execute_read(_work)
 
     def close(self):
         """Close connection"""

@@ -22,8 +22,29 @@ Scholar Compass helps students identify potential research advisors and prepare 
 | Slow follow-up disambiguation | Resolve numbered candidate selections directly from session state | 5.4 ms average fast path |
 | Weak semantic retrieval | Add the BGE-M3 query instruction before encoding | Top-1 similarity improved from 0.33 to 0.82 in the documented CV query |
 | Ambiguous scholars | Present candidates before answering with the wrong author's data | Interactive entity disambiguation |
+| Untrusted LLM-generated Cypher | Static guard plus a Neo4j read transaction with timeout and row cap | 32 attack queries rejected before reaching the database; writes fail at the database even if the guard is bypassed |
 
 The documented graph contains **45,009 papers**, **115,627 authors**, and **288,046 authorship relationships**, sourced from [OpenAlex](https://openalex.org/). These figures and performance results are from the project's existing benchmark notes; see the [detailed implementation and evaluation](cse6242_project%28frontend%29/webpage/README.md).
+
+## Safety for generated Cypher
+
+Text2Cypher output is treated as untrusted. A prompt injection or a model mistake can produce a query that writes to the graph, calls an admin procedure, loads remote data or scans the whole graph. Both Text2Cypher paths go through [`tools/cypher_guard.py`](cse6242_project%28frontend%29/webpage/tools/cypher_guard.py), which applies two independent layers:
+
+1. **Static check.** A single read statement is required. Write clauses, admin commands, `LOAD CSV`, `UNION` and procedures outside an allowlist (vector and full-text index search) are rejected. Variable-length paths may span at most three hops, and the final `LIMIT` is appended or lowered to 50. Keyword checks run after string literals, comments and quoted names are masked, so a paper title containing "delete" is allowed while `/* */ DETACH DELETE` is not. The rejection reason is fed back to the model on retry.
+2. **Read-only execution.** Allowed queries run in a Neo4j `READ` transaction with a 10-second timeout and a row cap, so the database refuses writes even if the static check is bypassed.
+
+The [tests](cse6242_project%28frontend%29/webpage/tests/) cover 32 attack queries, 14 benign queries with keyword-like text, and every few-shot example in the Text2Cypher prompts. They also drive both tool paths with a stubbed LLM that returns attack Cypher and check that nothing reaches the database. Four database tests run against a disposable Neo4j 5.15 instance. They confirm that `CREATE`, `MERGE`, `SET` and `DETACH DELETE` fail inside the read transaction with an access-mode error and leave data unchanged, and that the row cap and timeout hold.
+
+```bash
+cd 'cse6242_project(frontend)/webpage'
+python -m pip install -r requirements-guard-test.txt
+python -m unittest discover -s tests -t .
+# Optional database checks; use a throwaway instance, never the application graph:
+docker run -d --name sc-guard-test -p 127.0.0.1:7697:7687 -e NEO4J_AUTH=neo4j/<test-password> neo4j:5.15.0
+NEO4J_TEST_URI=bolt://127.0.0.1:7697 NEO4J_TEST_PASSWORD=<test-password> python -m unittest tests.test_neo4j_read_only -v
+```
+
+Limits: the static check is a conservative token scan, not a full Cypher parser. It may reject unusual but valid read queries, for example an alias named `start`. The read transaction is the security boundary; the static check bounds cost and gives the model actionable feedback. The guard covers LLM-generated queries only. Fixed templates and the session store use their own code paths.
 
 ## How it works
 

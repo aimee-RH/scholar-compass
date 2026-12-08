@@ -1,0 +1,7 @@
+# Minimal dependencies for tests/ (Cypher guard, tool paths, read-only Neo4j checks).
+# Versions match requirements.txt; the full app stack (torch, BGE-M3) is not needed.
+neo4j==5.28.3
+langchain-core==0.3.84
+langchain-openai==0.3.35
+pydantic==2.12.5
+langgraph==0.6.11

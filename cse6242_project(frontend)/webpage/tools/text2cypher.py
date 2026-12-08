@@ -22,6 +22,7 @@ from langchain_core.tools import tool
 import time
 from utils.logger import get_logger, log_cypher_generation, log_cypher_execution
 from tools.neo4j_connector import neo4j_connector
+from tools.cypher_guard import check_cypher, run_generated_cypher
 from langchain_openai import ChatOpenAI
 import os
 import json
@@ -853,34 +854,16 @@ def _format_query_results(results: List[Dict[str, Any]], max_display: int = 10) 
 
 def _validate_cypher_syntax(cypher: str) -> tuple[bool, Optional[str]]:
     """
-    Basic Cypher syntax validation before execution.
+    Static safety check for generated Cypher (kept for existing callers).
 
-    Args:
-        cypher: Cypher query string
+    Delegates to tools.cypher_guard.check_cypher, which rejects writes, admin
+    procedures, multiple statements and unbounded path expansion.
 
     Returns:
         (is_valid, error_message)
     """
-    if not cypher or not cypher.strip():
-        return False, "Empty Cypher query"
-
-    cypher = cypher.strip().upper()
-
-    # Check for required keywords
-    if not cypher.startswith(("MATCH", "MATCH", "CREATE", "MERGE", "WITH")):
-        return False, "Cypher must start with MATCH, CREATE, MERGE, or WITH"
-
-    # Check for LIMIT clause (prevent large result sets)
-    if "LIMIT" not in cypher.upper():
-        print("⚠️  Warning: Cypher query missing LIMIT clause")
-
-    # Check for dangerous operations
-    dangerous_keywords = ["DELETE", "DETACH", "DROP", "CREATE INDEX", "DROP INDEX"]
-    for keyword in dangerous_keywords:
-        if keyword in cypher.upper():
-            return False, f"Dangerous operation detected: {keyword}"
-
-    return True, None
+    result = check_cypher(cypher)
+    return result.allowed, result.reason
 
 
 @tool
@@ -952,15 +935,12 @@ def dynamic_graph_retrieval(
                 referenced_scholars=referenced_scholars
             )
 
-            # Step 2: Validate syntax
-            is_valid, error_msg = _validate_cypher_syntax(cypher)
-            if not is_valid:
-                raise ValueError(f"Syntax validation failed: {error_msg}")
-
-            # Step 3: Execute query
+            # Step 2-3: Guard, then execute in a read-only transaction.
+            # Rejected queries raise UnsafeCypherError before reaching Neo4j;
+            # the retry loop below feeds the reason back to the model.
             print(f"[Text2Cypher] ⚡ 正在执行 Cypher 查询...")
             start_time = time.time()
-            results = neo4j_connector.execute_query(cypher)
+            results = run_generated_cypher(cypher, connector=neo4j_connector)
             execution_time = time.time() - start_time
 
             if not results:
